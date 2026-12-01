@@ -16,6 +16,16 @@ function delay(ms: number): Promise<void> {
 }
 
 describe("wrap", () => {
+  it("composes an immutable policy list without changing it", async () => {
+    const first = timeout<number>({ ms: 1000 });
+    const second = bulkhead<number>({ maxConcurrent: 1 });
+    const policies = Object.freeze([first, second]);
+    const wrapped = wrap((value: number) => Promise.resolve(value), policies);
+
+    assert.equal(await wrapped(42), 42);
+    assert.deepEqual(policies, [first, second]);
+  });
+
   it("wraps a function with a single policy", async () => {
     const mockFetch = (_url: string) => Promise.resolve(mockResponse(200));
     const resilientFetch = wrap(mockFetch, [

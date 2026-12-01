@@ -9,6 +9,11 @@ const query = wrap(
   ]
 );
 export const result: Promise<{ id: number }[]> = query();
+const readonlyPolicies = [timeout<number>({ ms: 10 })] as const;
+export const readonlyResult: Promise<number> = wrap(
+  (value: number) => Promise.resolve(value),
+  readonlyPolicies
+)(42);
 export const nullResult: Promise<null> = timeout<null>({ ms: 10 }).execute(() =>
   Promise.resolve(null)
 );

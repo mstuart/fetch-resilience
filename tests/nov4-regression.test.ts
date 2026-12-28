@@ -61,6 +61,41 @@ it("keeps retry backoff within the supported timer range", async (t) => {
   }
 });
 
+it("does not let a stale pre-open failure reopen a recovered circuit", async () => {
+  const states: string[] = [];
+  const policy = circuitBreaker({
+    halfOpenAfter: 0,
+    onStateChange: (state) => states.push(state),
+    threshold: 1,
+  });
+  let rejectOlderCall!: (error: Error) => void;
+  const olderCall = policy.execute(
+    () =>
+      new Promise<Response>((_resolve, reject) => {
+        rejectOlderCall = reject;
+      })
+  );
+
+  await assert.rejects(
+    policy.execute(() => Promise.reject(new Error("trip"))),
+    { message: "trip" }
+  );
+  const probe = await policy.execute(() =>
+    Promise.resolve(new Response("recovered", { status: 200 }))
+  );
+  assert.equal(probe.status, 200);
+
+  rejectOlderCall(new Error("stale failure"));
+  await assert.rejects(olderCall, { message: "stale failure" });
+  assert.deepEqual(states, ["open", "half-open", "closed"]);
+
+  const response = await policy.execute(() =>
+    Promise.resolve(new Response("ok", { status: 200 }))
+  );
+  assert.equal(response.status, 200);
+  assert.deepEqual(states, ["open", "half-open", "closed"]);
+});
+
 it("non-HTTP policies return scalar and null results without response assumptions", async () => {
   assert.equal(
     await timeout<number>({ ms: 50 }).execute(() => Promise.resolve(42)),

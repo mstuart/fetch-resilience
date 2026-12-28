@@ -30,10 +30,12 @@ export function circuitBreaker<T = Response>(
   let state: CircuitState = "closed";
   let failureCount = 0;
   let openedAt = 0;
+  let generation = 0;
 
   function setState(newState: CircuitState): void {
     if (newState !== state) {
       state = newState;
+      generation += 1;
       onStateChange?.(newState);
     }
   }
@@ -50,6 +52,7 @@ export function circuitBreaker<T = Response>(
   return {
     async execute(fn: () => Promise<T>): Promise<T> {
       let isHalfOpenProbe = false;
+      let startedGeneration: number | null = null;
 
       if (state === "open") {
         const now = Date.now();
@@ -61,6 +64,8 @@ export function circuitBreaker<T = Response>(
         }
       } else if (state === "half-open") {
         throw new CircuitOpenError();
+      } else {
+        startedGeneration = generation;
       }
 
       let response: T;
@@ -70,7 +75,7 @@ export function circuitBreaker<T = Response>(
         if (isHalfOpenProbe) {
           openedAt = Date.now();
           setState("open");
-        } else if (state === "closed") {
+        } else if (state === "closed" && generation === startedGeneration) {
           failureCount += 1;
           if (failureCount >= threshold) {
             openedAt = Date.now();
@@ -83,7 +88,7 @@ export function circuitBreaker<T = Response>(
       if (isHalfOpenProbe) {
         failureCount = 0;
         setState("closed");
-      } else if (state === "closed") {
+      } else if (state === "closed" && generation === startedGeneration) {
         failureCount = 0;
       }
       return response;

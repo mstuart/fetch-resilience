@@ -15,7 +15,7 @@
 Composable resilience policies for native `fetch` and any async function. Inspired by [Polly](https://github.com/App-vNext/Polly) and [Cockatiel](https://github.com/connor4312/cockatiel), but built from scratch with modern constraints in mind.
 
 - **Zero dependencies** — pure TypeScript, nothing to audit
-- **Edge-safe** — runs in Node.js, Bun, Deno, and Cloudflare Workers. No Node.js-specific APIs (`setTimeout` through standard timers, `AbortController` for cancellation)
+- **Edge-safe** — runs in Node.js, Bun, Deno, and Cloudflare Workers using standard timers and Web APIs.
 - **Composable** — stack policies like middleware: `wrap(fetch, [timeout, retry, circuitBreaker])`
 - **Type-safe** — full TypeScript with generics, works with any `() => Promise<T>`
 
@@ -54,7 +54,7 @@ const response = await resilientFetch('https://api.example.com/data');
 Policies are applied **outer-to-inner**. In the example above, the call flows:
 `timeout → circuitBreaker → bulkhead → retry → fetch`
 
-If the retry loop takes longer than 5 seconds total, timeout kills the entire operation.
+If the retry loop takes longer than 5 seconds total, the caller receives a `TimeoutError`. The retry loop can continue in the background.
 
 ## API
 
@@ -87,7 +87,7 @@ const result = await policy.execute(() => fetch('https://api.example.com'));
 
 ### `timeout(options)`
 
-Aborts the operation after a deadline using `AbortController`. `ms` must be finite, non-negative, and at most 2,147,483,647.
+Rejects with `TimeoutError` when the deadline elapses. The policy does not pass an abort signal to the wrapped function, so any in-flight request can continue. If a response arrives after the deadline, the policy attempts to cancel its body stream. To abort the request itself, supply an `AbortSignal` to `fetch`. `ms` must be finite, non-negative, and at most 2,147,483,647.
 
 ```typescript
 import { timeout, TimeoutError } from 'fetch-resilience';

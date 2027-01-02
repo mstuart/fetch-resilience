@@ -71,7 +71,9 @@ export function retry(opts: RetryOptions): Policy {
           const response = await fn();
           if (attempt < attempts && retryOn.includes(response.status)) {
             // Cleanup must not stall retries or change their outcome.
-            response.body?.cancel().catch(() => undefined);
+            Promise.resolve()
+              .then(() => response.body?.cancel())
+              .catch(() => undefined);
             const delay = computeDelay(attempt + 1, backoff, delayMs, jitter);
             await sleep(delay);
             return executeAttempt(attempt + 1);

@@ -16,6 +16,28 @@ function delay(ms: number): Promise<void> {
 }
 
 describe("wrap", () => {
+  it("passes the method receiver through the policy chain", async () => {
+    const source = {
+      run(this: { value: number }, increment: number) {
+        return Promise.resolve(this.value + increment);
+      },
+      value: 40,
+    };
+    const run = wrap(source.run, [bulkhead<number>({ maxConcurrent: 1 })]);
+
+    assert.equal(await run.call(source, 2), 42);
+  });
+
+  it("returns a rejected promise for synchronous errors without policies", async () => {
+    const failure = new Error("Invalid arguments");
+    const run = wrap(() => {
+      throw failure;
+    }, []);
+
+    const result = run();
+    await assert.rejects(result, (error: unknown) => error === failure);
+  });
+
   it("composes an immutable policy list without changing it", async () => {
     const first = timeout<number>({ ms: 1000 });
     const second = bulkhead<number>({ maxConcurrent: 1 });

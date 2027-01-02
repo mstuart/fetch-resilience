@@ -67,6 +67,28 @@ describe("RetryPolicy", () => {
     assert.equal(calls, 2);
   });
 
+  it("continues retries when response body cancellation throws", async () => {
+    const first = new Response(null, { status: 503 });
+    Object.defineProperty(first, "body", {
+      value: {
+        cancel() {
+          throw new Error("cancel failed synchronously");
+        },
+      },
+    });
+    const second = new Response(null, { status: 200 });
+    const attempts = [first, second].values();
+    const policy = retry({ attempts: 1, delayMs: 0, retryOnError: false });
+
+    const result = await policy.execute(() => {
+      const response = attempts.next().value;
+      assert.ok(response);
+      return Promise.resolve(response);
+    });
+
+    assert.equal(result, second);
+  });
+
   it("continues retries when response body cancellation never settles", async () => {
     let calls = 0;
     let cancellations = 0;
